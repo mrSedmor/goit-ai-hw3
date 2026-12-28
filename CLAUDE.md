@@ -16,7 +16,10 @@ Single-context: one `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/ag
 
 Do not read `.scratch/<feature-slug>/spec.md` of a completed feature, unless the user asks for it: the code, `GLOSSARY.md` and `docs/adr/` are the current source of truth.
 
-A feature is completed when it has at least one ticket in `issues/` and the `Status:` of every ticket is `done` or `wontfix`. Check this by searching for the `Status:` lines in `issues/`, without opening the spec. Ignore the `Status:` line of the spec itself: it is not updated when the work ends. A feature without tickets does not count as completed.
+Check completion by searching for the `Status:` and `Tickets:` lines, without opening the spec:
+
+- A feature with tickets in `issues/` is completed when the `Status:` of every ticket is `done` or `wontfix`. Ignore the `Status:` line of its spec: it is not updated when the work ends.
+- A feature without tickets is completed only when its spec has both `Tickets: none` and `Status: done`.
 
 ## Ticket workflow
 

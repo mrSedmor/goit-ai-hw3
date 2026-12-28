@@ -1,5 +1,8 @@
 # Project skeleton
 
+Status: done
+Tickets: none
+
 ## Goal
 
 A runnable, tested skeleton for the inventory API of a small shop. It contains no business logic: no tables and no endpoints for products or employees.
