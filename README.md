@@ -15,6 +15,27 @@ npm start
 
 Then open <http://127.0.0.1:3000/health>. It responds with `{ "status": "ok" }`.
 
+## First employee
+
+There is no registration in the API. Create employees from the command line, on the computer where the server runs:
+
+```sh
+npm run employee:create -- anna
+```
+
+The command asks for the password twice and does not show it. It uses the same configuration and database as the server. It also works before the first start of the server and while the server is running.
+
+- Username: 3-32 characters from `a-z`, `0-9`, `.`, `_` and `-`. Upper-case letters are stored in lower case.
+- Password: 12-128 characters, with no rules about which characters.
+
+In a script, pass the password through stdin as UTF-8. A trailing line break is ignored:
+
+```sh
+npm run employee:create -- anna < password.txt
+```
+
+The password is not accepted as an argument, because arguments stay in the shell history.
+
 ## Configuration
 
 The defaults work without any setup. To change them, copy `.env.example` to `.env` and edit it.
@@ -27,15 +48,16 @@ The defaults work without any setup. To change them, copy `.env.example` to `.en
 
 ## Commands
 
-| Command               | What it does                            |
-| --------------------- | --------------------------------------- |
-| `npm start`           | Start the server                        |
-| `npm run dev`         | Start the server and restart on changes |
-| `npm test`            | Run the tests                           |
-| `npm run typecheck`   | Check types                             |
-| `npm run lint`        | Check code style                        |
-| `npm run format`      | Fix code style                          |
-| `npm run db:generate` | Generate a migration from the tables    |
+| Command                                 | What it does                            |
+| --------------------------------------- | --------------------------------------- |
+| `npm start`                             | Start the server                        |
+| `npm run dev`                           | Start the server and restart on changes |
+| `npm run employee:create -- <username>` | Create an employee                      |
+| `npm test`                              | Run the tests                           |
+| `npm run typecheck`                     | Check types                             |
+| `npm run lint`                          | Check code style                        |
+| `npm run format`                        | Fix code style                          |
+| `npm run db:generate`                   | Generate a migration from the tables    |
 
 Node runs the TypeScript files directly, without a build step and without type checks.
 
@@ -45,6 +67,4 @@ Each feature has its own folder in `src/features/`, with its tests next to the c
 
 ## Migrations
 
-Migrations are stored in `drizzle/` and applied when the server starts. If a migration fails, the server does not start.
-
-`npm run db:generate` fails while there are no `*.table.ts` files. This is expected until the first table is added.
+Migrations are stored in `drizzle/` and applied when the server or an employee command starts. If a migration fails, the server or the command stops with an error.

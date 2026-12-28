@@ -6,6 +6,8 @@ import { migrate } from "drizzle-orm/better-sqlite3/migrator";
 
 const migrationsFolder = resolve(import.meta.dirname, "../../drizzle");
 
+export type AppDatabase = ReturnType<typeof openDatabase>;
+
 /** Opens the SQLite database and applies pending migrations. */
 export function openDatabase(path: string) {
   mkdirSync(dirname(path), { recursive: true });

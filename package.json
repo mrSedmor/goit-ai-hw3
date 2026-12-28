@@ -9,6 +9,7 @@
   "scripts": {
     "start": "node --env-file-if-exists=.env src/server.ts",
     "dev": "node --watch --env-file-if-exists=.env src/server.ts",
+    "employee:create": "node --env-file-if-exists=.env src/features/employees/create-employee.command.ts",
     "test": "node --test \"src/**/*.test.ts\"",
     "typecheck": "tsc",
     "lint": "biome check",
