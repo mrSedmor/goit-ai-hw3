@@ -8,6 +8,13 @@
       "when": 1798489706318,
       "tag": "0000_create_employees",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1798490744229,
+      "tag": "0001_create_sessions",
+      "breakpoints": true
     }
   ]
 }

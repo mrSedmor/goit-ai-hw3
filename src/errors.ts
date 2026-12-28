@@ -1,7 +1,10 @@
 import type { ErrorRequestHandler } from "express";
 
 const statusByCode = {
+  invalid_request: 400,
+  invalid_credentials: 401,
   unauthenticated: 401,
+  not_found: 404,
 };
 
 type ApiErrorCode = keyof typeof statusByCode;
@@ -17,7 +20,11 @@ export class ApiError extends Error {
 }
 
 /** Turns every error into the common format. Register it last. */
-export const errorHandler: ErrorRequestHandler = (error, _req, res, next) => {
+export const errorHandler: ErrorRequestHandler = (cause, _req, res, next) => {
+  const error = isBodyError(cause)
+    ? new ApiError("invalid_request", "The request body cannot be read")
+    : cause;
+
   if (error instanceof ApiError && !res.headersSent) {
     const { code, message } = error;
     res.status(statusByCode[code]).json({ error: { code, message } });
@@ -35,3 +42,17 @@ export const errorHandler: ErrorRequestHandler = (error, _req, res, next) => {
     error: { code: "internal_error", message: "Internal server error" },
   });
 };
+
+/**
+ * Recognizes a body that `express.json()` refused, for example malformed JSON.
+ * Do not log or send such an error: it contains the body, maybe a password.
+ */
+function isBodyError(error: unknown): boolean {
+  return (
+    error instanceof Error &&
+    "expose" in error &&
+    error.expose === true &&
+    // Only body errors have a type, for example "entity.parse.failed".
+    "type" in error
+  );
+}

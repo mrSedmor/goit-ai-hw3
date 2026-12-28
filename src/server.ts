@@ -9,14 +9,11 @@ try {
   const config = loadConfig(process.env);
   const db = openDatabase(config.databasePath);
 
-  const server = buildApp({ logger }).listen(
-    config.port,
-    config.host,
-    (error) => {
-      if (error) fail(error);
-      logger.info({ host: config.host, port: config.port }, "Server started");
-    },
-  );
+  const app = buildApp({ db, logger, cookieSecure: config.cookieSecure });
+  const server = app.listen(config.port, config.host, (error) => {
+    if (error) fail(error);
+    logger.info({ host: config.host, port: config.port }, "Server started");
+  });
 
   const shutDown = (signal: NodeJS.Signals) => {
     logger.info({ signal }, "Server stopping");

@@ -1,4 +1,9 @@
-import { randomBytes, type ScryptOptions, scrypt } from "node:crypto";
+import {
+  randomBytes,
+  type ScryptOptions,
+  scrypt,
+  timingSafeEqual,
+} from "node:crypto";
 import { promisify } from "node:util";
 
 const scryptAsync = promisify<string, Buffer, number, ScryptOptions, Buffer>(
@@ -24,4 +29,29 @@ export async function hashPassword(password: string): Promise<string> {
     maxmem,
   });
   return `$scrypt$ln=${logN},r=${r},p=${p}$${salt.toString("base64")}$${hash.toString("base64")}`;
+}
+
+/** Checks a password against a result of `hashPassword`. */
+export async function verifyPassword(
+  password: string,
+  stored: string,
+): Promise<boolean> {
+  const match = /^\$scrypt\$ln=(\d+),r=(\d+),p=(\d+)\$([^$]+)\$([^$]+)$/.exec(
+    stored,
+  );
+  if (!match) throw new Error("The stored password hash has an unknown format");
+  const [, storedLogN, storedR, storedP, salt = "", hash = ""] = match;
+  const expected = Buffer.from(hash, "base64");
+  const actual = await scryptAsync(
+    password,
+    Buffer.from(salt, "base64"),
+    expected.length,
+    {
+      N: 2 ** Number(storedLogN),
+      r: Number(storedR),
+      p: Number(storedP),
+      maxmem,
+    },
+  );
+  return timingSafeEqual(actual, expected);
 }

@@ -1,0 +1,7 @@
+CREATE TABLE `sessions` (
+	`token_hash` text PRIMARY KEY NOT NULL,
+	`employee_id` integer NOT NULL,
+	`created_at` integer NOT NULL,
+	`last_activity_at` integer NOT NULL,
+	FOREIGN KEY (`employee_id`) REFERENCES `employees`(`id`) ON UPDATE no action ON DELETE no action
+);

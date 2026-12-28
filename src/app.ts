@@ -1,16 +1,29 @@
 import express, { type Express } from "express";
 import type { Logger } from "pino";
 import { pinoHttp } from "pino-http";
-import { errorHandler } from "./errors.ts";
+import type { AppDatabase } from "./db/database.ts";
+import { ApiError, errorHandler } from "./errors.ts";
 import { authGuard } from "./features/auth/auth.guard.ts";
+import { getMe, login } from "./features/auth/auth.routes.ts";
 import { getHealth } from "./features/health/health.routes.ts";
 
 /** Builds the application without listening on a port. */
-export function buildApp({ logger }: { logger: Logger }): Express {
+export function buildApp({
+  db,
+  logger,
+  cookieSecure,
+}: {
+  db: AppDatabase;
+  logger: Logger;
+  /** Whether the session cookie gets the `Secure` attribute. */
+  cookieSecure: boolean;
+}): Express {
   const app = express();
   app.use(
     pinoHttp({
       logger,
+      // Both headers contain the session token.
+      redact: ["req.headers.cookie", 'res.headers["set-cookie"]'],
       customLogLevel: (_req, res, error) =>
         error || res.err || res.statusCode >= 500 ? "error" : "info",
     }),
@@ -19,10 +32,15 @@ export function buildApp({ logger }: { logger: Logger }): Express {
   // Public routes. They are registered directly on the application, because a
   // separate router would also answer OPTIONS requests before the guard.
   app.get("/health", getHealth);
+  app.post("/auth/login", express.json(), login({ db, cookieSecure }));
 
   // Everything registered after the guard requires a session.
-  app.use(authGuard);
+  app.use(authGuard(db));
+  app.get("/auth/me", getMe);
 
+  app.use(() => {
+    throw new ApiError("not_found", "The path does not exist");
+  });
   app.use(errorHandler);
   return app;
 }

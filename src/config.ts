@@ -10,12 +10,18 @@ const envSchema = z.object({
     .default(3000),
   HOST: z.string().min(1).default("127.0.0.1"),
   DATABASE_PATH: z.string().min(1).default("./data/inventory.db"),
+  // No coercion: a typing mistake must not turn the protection off.
+  COOKIE_SECURE: z
+    .enum(["true", "false"])
+    .default("true")
+    .transform((value) => value === "true"),
 });
 
 export type Config = {
   port: number;
   host: string;
   databasePath: string;
+  cookieSecure: boolean;
 };
 
 export function loadConfig(env: NodeJS.ProcessEnv): Config {
@@ -24,5 +30,6 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
     port: parsed.PORT,
     host: parsed.HOST,
     databasePath: parsed.DATABASE_PATH,
+    cookieSecure: parsed.COOKIE_SECURE,
   };
 }

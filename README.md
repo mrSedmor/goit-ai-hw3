@@ -1,6 +1,6 @@
 # inventory-api
 
-Inventory API for a small shop. For now it is a skeleton without business logic.
+Inventory API for a small shop. For now, employees can log in. There are no inventory endpoints yet.
 
 ## Requirements
 
@@ -36,15 +36,37 @@ npm run employee:create -- anna < password.txt
 
 The password is not accepted as an argument, because arguments stay in the shell history.
 
+## Authentication
+
+Every endpoint requires a session, except `GET /health` and `POST /auth/login`.
+
+| Request            | Body                     | Success                                       |
+| ------------------ | ------------------------ | --------------------------------------------- |
+| `POST /auth/login` | `{ username, password }` | 200 `{ id, username }` and a `session` cookie |
+| `GET /auth/me`     |                          | 200 `{ id, username }`                        |
+
+Errors have the format `{ "error": { "code": "...", "message": "..." } }`.
+
+### Local HTTP
+
+By default the session cookie has the `Secure` attribute, so clients send it back only over HTTPS. Some clients make an exception for local addresses, others do not. If a login succeeds but the next request responds with 401 `unauthenticated`, set this in `.env` and restart the server:
+
+```sh
+COOKIE_SECURE=false
+```
+
+Use it only for local work. Without `Secure`, the cookie can travel over an unencrypted connection.
+
 ## Configuration
 
 The defaults work without any setup. To change them, copy `.env.example` to `.env` and edit it.
 
-| Variable        | Default               | Meaning                 |
-| --------------- | --------------------- | ----------------------- |
-| `PORT`          | `3000`                | Port to listen on       |
-| `HOST`          | `127.0.0.1`           | Address to listen on    |
-| `DATABASE_PATH` | `./data/inventory.db` | Path to the SQLite file |
+| Variable        | Default               | Meaning                                                          |
+| --------------- | --------------------- | ---------------------------------------------------------------- |
+| `PORT`          | `3000`                | Port to listen on                                                |
+| `HOST`          | `127.0.0.1`           | Address to listen on                                             |
+| `DATABASE_PATH` | `./data/inventory.db` | Path to the SQLite file                                          |
+| `COOKIE_SECURE` | `true`                | `Secure` attribute of the session cookie, `true` or `false` only |
 
 ## Commands
 

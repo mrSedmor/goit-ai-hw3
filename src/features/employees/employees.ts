@@ -1,6 +1,7 @@
+import { eq } from "drizzle-orm";
 import type { AppDatabase } from "../../db/database.ts";
 import { employees } from "./employees.table.ts";
-import { hashPassword } from "./password-hash.ts";
+import { hashPassword, verifyPassword } from "./password-hash.ts";
 
 export type Employee = { id: number; username: string };
 
@@ -34,21 +35,61 @@ export async function createEmployee(
   return employee;
 }
 
+/** Finds the employee with this username and password. */
+export async function verifyCredentials(
+  db: AppDatabase,
+  { username, password }: { username: string; password: string },
+): Promise<Employee | undefined> {
+  const normalized = tryNormalizeUsername(username);
+  const employee =
+    normalized === undefined
+      ? undefined
+      : db
+          .select()
+          .from(employees)
+          .where(eq(employees.username, normalized))
+          .get();
+  if (!employee) {
+    // Takes as long as a check, so that the time does not reveal the reason.
+    await hashPassword(password);
+    return undefined;
+  }
+  if (!(await verifyPassword(password, employee.passwordHash))) {
+    return undefined;
+  }
+  return { id: employee.id, username: employee.username };
+}
+
 function normalizeUsername(username: string): string {
-  // Check before the conversion: some non-ASCII letters have an ASCII
-  // lower-case form.
-  if (!/^[A-Za-z0-9._-]{3,32}$/.test(username)) {
+  const normalized = tryNormalizeUsername(username);
+  if (normalized === undefined) {
     throw new EmployeeError(
       "Username must have 3-32 characters: Latin letters, digits, '.', '_' or '-'",
     );
   }
-  return username.toLowerCase();
+  return normalized;
+}
+
+/** Returns `undefined` when the username breaks the rules. */
+function tryNormalizeUsername(username: string): string | undefined {
+  // Check before the conversion: some non-ASCII letters have an ASCII
+  // lower-case form.
+  return /^[A-Za-z0-9._-]{3,32}$/.test(username)
+    ? username.toLowerCase()
+    : undefined;
 }
 
 function checkPassword(password: string): void {
-  // Count code points, so that an emoji is not counted as two characters.
-  const { length } = Array.from(password);
-  if (length < 12 || length > 128) {
+  if (countCharacters(password) < 12 || isPasswordTooLong(password)) {
     throw new EmployeeError("Password must have 12-128 characters");
   }
+}
+
+export function isPasswordTooLong(password: string): boolean {
+  return countCharacters(password) > 128;
+}
+
+function countCharacters(text: string): number {
+  // Count code points, so that an emoji is not counted as two characters.
+  return Array.from(text).length;
 }

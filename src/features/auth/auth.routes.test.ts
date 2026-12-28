@@ -1,0 +1,257 @@
+import assert from "node:assert/strict";
+import { createHook } from "node:async_hooks";
+import { createHash } from "node:crypto";
+import { test } from "node:test";
+import type { Express } from "express";
+import { pino } from "pino";
+import request from "supertest";
+import { buildTestApp } from "../../test-app.ts";
+import { createEmployee } from "../employees/employees.ts";
+import { sessions } from "../sessions/sessions.table.ts";
+
+const password = "correct horse battery";
+
+/** The session cookie of a login response, as a client sends it back. */
+function sessionCookie(response: request.Response): string {
+  const [cookie = ""] = response.get("Set-Cookie") ?? [];
+  const [pair = ""] = cookie.split(";");
+  assert.match(pair, /^session=./);
+  return pair;
+}
+
+async function logIn(app: Express, username: string): Promise<string> {
+  const response = await request(app)
+    .post("/auth/login")
+    .send({ username, password })
+    .expect(200);
+  return sessionCookie(response);
+}
+
+test("an employee logs in and sees who is logged in", async (t) => {
+  const { app, db } = buildTestApp(t);
+  const anna = await createEmployee(db, { username: "anna", password });
+  await createEmployee(db, { username: "boris", password });
+
+  const response = await request(app)
+    .post("/auth/login")
+    .send({ username: "anna", password })
+    .expect(200, { id: anna.id, username: "anna" });
+
+  await request(app)
+    .get("/auth/me")
+    .set("Cookie", sessionCookie(response))
+    .expect(200, { id: anna.id, username: "anna" });
+});
+
+test("the username at login can have any letter case", async (t) => {
+  const { app, db } = buildTestApp(t);
+  await createEmployee(db, { username: "anna.k", password });
+
+  await request(app)
+    .post("/auth/login")
+    .send({ username: "ANNA.k", password })
+    .expect(200, { id: 1, username: "anna.k" });
+});
+
+for (const [description, body] of [
+  ["malformed JSON", '{ "username": "anna", '],
+  ["no body", ""],
+  ["a body that is not an object", "[]"],
+  ["no username", JSON.stringify({ password })],
+  ["no password", JSON.stringify({ username: "anna" })],
+  [
+    "a username that is not a string",
+    JSON.stringify({ username: 1, password }),
+  ],
+  [
+    "a password that is not a string",
+    JSON.stringify({ username: "anna", password: [password] }),
+  ],
+  [
+    "a password of 129 characters",
+    JSON.stringify({ username: "anna", password: "a".repeat(129) }),
+  ],
+  [
+    "a body over the size limit",
+    JSON.stringify({ username: "a".repeat(200_000), password }),
+  ],
+] as const) {
+  test(`login with ${description} responds with 400`, async (t) => {
+    const { app } = buildTestApp(t);
+
+    const response = await request(app)
+      .post("/auth/login")
+      .set("Content-Type", "application/json")
+      .send(body)
+      .expect(400);
+
+    assert.equal(response.body.error.code, "invalid_request");
+    assert.equal(response.get("Set-Cookie"), undefined);
+  });
+}
+
+test("a password of 128 emoji is not too long at login", async (t) => {
+  const { app, db } = buildTestApp(t);
+  const longest = "🔑".repeat(128);
+  await createEmployee(db, { username: "anna", password: longest });
+
+  await request(app)
+    .post("/auth/login")
+    .send({ username: "anna", password: longest })
+    .expect(200);
+});
+
+test("every refused login gets the same response after the same hash computation", async (t) => {
+  const { app, db } = buildTestApp(t);
+  await createEmployee(db, { username: "kate", password });
+  let hashComputations = 0;
+  const hook = createHook({
+    init(_id, type) {
+      if (type === "SCRYPTREQUEST") hashComputations++;
+    },
+  }).enable();
+  t.after(() => hook.disable());
+
+  for (const credentials of [
+    { username: "kate", password: "wrong horse battery" },
+    { username: "kate", password: "short" },
+    { username: "unknown", password },
+    { username: "not a username", password },
+    // The Kelvin sign: its lower-case form is an ordinary "k".
+    { username: "\u212Aate", password },
+  ]) {
+    hashComputations = 0;
+    const response = await request(app)
+      .post("/auth/login")
+      .send(credentials)
+      .expect(401, {
+        error: {
+          code: "invalid_credentials",
+          message: "Username or password is incorrect",
+        },
+      });
+    assert.equal(response.get("Set-Cookie"), undefined);
+    assert.equal(hashComputations, 1, JSON.stringify(credentials));
+  }
+});
+
+for (const cookieSecure of [true, false]) {
+  test(`the session cookie has the right attributes with cookieSecure=${cookieSecure}`, async (t) => {
+    const { app, db } = buildTestApp(t, { cookieSecure });
+    await createEmployee(db, { username: "anna", password });
+
+    const response = await request(app)
+      .post("/auth/login")
+      .send({ username: "anna", password })
+      .expect(200);
+
+    const cookies = response.get("Set-Cookie") ?? [];
+    assert.equal(cookies.length, 1);
+    const attributes = (cookies[0] ?? "")
+      .split("; ")
+      .slice(1)
+      // Express adds `Expires` for old clients. `Max-Age` takes precedence.
+      .filter((attribute) => !attribute.startsWith("Expires="));
+    assert.deepEqual(
+      attributes.sort(),
+      [
+        "HttpOnly",
+        "Max-Age=43200",
+        "Path=/",
+        "SameSite=Strict",
+        ...(cookieSecure ? ["Secure"] : []),
+      ].sort(),
+    );
+  });
+}
+
+for (const [description, cookie] of [
+  ["no cookie", ""],
+  ["an empty session cookie", "session="],
+  ["an unknown session cookie", "session=unknown"],
+  ["only other cookies", "theme=dark"],
+] as const) {
+  test(`GET /auth/me with ${description} responds with 401`, async (t) => {
+    const { app, db } = buildTestApp(t);
+    await createEmployee(db, { username: "anna", password });
+    await logIn(app, "anna");
+
+    await request(app)
+      .get("/auth/me")
+      .set("Cookie", cookie)
+      .expect(401, {
+        error: {
+          code: "unauthenticated",
+          message: "Authentication is required",
+        },
+      });
+  });
+}
+
+test("an employee can have several sessions at once", async (t) => {
+  const { app, db } = buildTestApp(t);
+  await createEmployee(db, { username: "anna", password });
+
+  const phone = await logIn(app, "anna");
+  const computer = await logIn(app, "anna");
+
+  assert.notEqual(phone, computer);
+  for (const cookie of [phone, computer]) {
+    await request(app).get("/auth/me").set("Cookie", cookie).expect(200);
+  }
+});
+
+test("the database holds only the SHA-256 hash of the token", async (t) => {
+  const { app, db } = buildTestApp(t);
+  await createEmployee(db, { username: "anna", password });
+
+  const cookie = await logIn(app, "anna");
+
+  const token = cookie.slice("session=".length);
+  // 256 bits need at least 43 characters in Base64.
+  assert.match(token, /^[\w-]{43,}$/);
+  const rows = db.select().from(sessions).all();
+  assert.equal(rows.length, 1);
+  assert.equal(
+    rows[0]?.tokenHash,
+    createHash("sha256").update(token).digest("hex"),
+  );
+  assert.equal(db.$client.serialize().includes(token), false);
+});
+
+test("logs contain no session token and no password", async (t) => {
+  const lines: string[] = [];
+  const logger = pino(
+    { level: "trace" },
+    { write: (line: string) => lines.push(line) },
+  );
+  const { app, db } = buildTestApp(t, { logger });
+  await createEmployee(db, { username: "anna", password });
+
+  const cookie = await logIn(app, "anna");
+  await request(app).get("/auth/me").set("Cookie", cookie).expect(200);
+  await request(app)
+    .post("/auth/login")
+    .send({ username: "anna", password: `${password}!` })
+    .expect(401);
+  await request(app)
+    .post("/auth/login")
+    .set("Content-Type", "application/json")
+    .send(`{ "password": "${password}"`)
+    .expect(400);
+  // An unexpected error is logged with more details.
+  db.$client.exec("drop table sessions");
+  await request(app).get("/auth/me").set("Cookie", cookie).expect(500);
+  await request(app)
+    .post("/auth/login")
+    .send({ username: "anna", password })
+    .expect(500);
+
+  const log = lines.join("");
+  assert.equal(lines.length, 6);
+  const token = cookie.slice("session=".length);
+  const tokenHash = createHash("sha256").update(token).digest("hex");
+  for (const secret of [token, tokenHash, password]) {
+    assert.equal(log.includes(secret), false, log);
+  }
+});
