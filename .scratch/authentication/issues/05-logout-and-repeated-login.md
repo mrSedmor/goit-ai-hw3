@@ -4,7 +4,7 @@
 
 **Blocked by:** 03 (Log in and see the current employee)
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [ ] Logout gives 204, deletes the session's row and clears the cookie
 - [ ] The old cookie gives 401 `unauthenticated` after logout, also for a second logout
