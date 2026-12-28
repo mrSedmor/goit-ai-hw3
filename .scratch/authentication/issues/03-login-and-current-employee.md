@@ -4,7 +4,7 @@
 
 **Blocked by:** 01 (Protected by default, with one error format), 02 (Create an employee from the command line)
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [ ] A correct username, in any letter case, and password give 200 `{ id, username }` and the `session` cookie
 - [ ] The cookie has `HttpOnly`, `SameSite=Strict`, `Path=/` and a `Max-Age` of 12 hours
