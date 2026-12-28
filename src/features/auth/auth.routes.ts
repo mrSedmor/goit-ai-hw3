@@ -42,21 +42,27 @@ export function login({
         "Expected a JSON object with a username and a password of at most 128 characters",
       );
     }
-    const employee = await verifyCredentials(db, credentials.data);
-    if (!employee) {
+    const loggedIn = await verifyCredentials(
+      db,
+      credentials.data,
+      (tx, employee) => {
+        const now = clock();
+        const token = createSession(tx, employee.id, now);
+        // The new session replaces the previous one in the same browser.
+        const previousToken = readSessionCookie(req);
+        if (previousToken) deleteSession(tx, previousToken);
+        deleteExpiredSessions(tx, now);
+        return { employee, token };
+      },
+    );
+    if (!loggedIn) {
       throw new ApiError(
         "invalid_credentials",
         "Username or password is incorrect",
       );
     }
-    const now = clock();
-    const token = createSession(db, employee.id, now);
-    // The new session replaces the previous one in the same browser.
-    const previousToken = readSessionCookie(req);
-    if (previousToken) deleteSession(db, previousToken);
-    deleteExpiredSessions(db, now);
-    setSessionCookie(res, token, { secure: cookieSecure });
-    res.json(employee);
+    setSessionCookie(res, loggedIn.token, { secure: cookieSecure });
+    res.json(loggedIn.employee);
   };
 }
 

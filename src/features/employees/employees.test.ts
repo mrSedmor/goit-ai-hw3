@@ -3,7 +3,11 @@ import { scryptSync } from "node:crypto";
 import { type TestContext, test } from "node:test";
 import { openDatabase } from "../../db/database.ts";
 import { employees } from "./employees.table.ts";
-import { createEmployee } from "./employees.ts";
+import {
+  createEmployee,
+  deactivateEmployee,
+  setPassword,
+} from "./employees.ts";
 
 const password = "correct horse battery";
 
@@ -55,6 +59,63 @@ test("rejects a taken username in any letter case", async (t) => {
     message: 'Username "anna" is already taken',
   });
   assert.equal(db.select().from(employees).all().length, 1);
+});
+
+test("keeps the record and the username of a deactivated employee", async (t) => {
+  const db = openTestDatabase(t);
+  const anna = await createEmployee(db, { username: "anna", password });
+  const before = new Date();
+
+  deactivateEmployee(db, "anna");
+
+  const [row] = db.select().from(employees).all();
+  assert.equal(row?.id, anna.id);
+  const { deactivatedAt } = row;
+  assert.ok(deactivatedAt && deactivatedAt >= before);
+  assert.ok(deactivatedAt <= new Date());
+  await assert.rejects(createEmployee(db, { username: "anna", password }), {
+    name: "EmployeeError",
+    message: 'Username "anna" is already taken',
+  });
+});
+
+test("a repeated deactivation keeps the time of the first one", async (t) => {
+  const db = openTestDatabase(t);
+  await createEmployee(db, { username: "anna", password });
+  const first = new Date("2026-01-01T08:00:00Z");
+  db.update(employees).set({ deactivatedAt: first }).run();
+
+  deactivateEmployee(db, "anna");
+
+  assert.deepEqual(db.select().from(employees).get()?.deactivatedAt, first);
+});
+
+test("refuses to change an employee who does not exist", async (t) => {
+  const db = openTestDatabase(t);
+  const expected = {
+    name: "EmployeeError",
+    message: 'Employee "anna" does not exist',
+  };
+
+  await assert.rejects(
+    setPassword(db, { username: "Anna", password }),
+    expected,
+  );
+  assert.throws(() => deactivateEmployee(db, "Anna"), expected);
+});
+
+test("a change is undone when the sessions cannot be deleted", async (t) => {
+  const db = openTestDatabase(t);
+  await createEmployee(db, { username: "anna", password });
+  const before = db.select().from(employees).all();
+  db.$client.exec("drop table sessions");
+
+  await assert.rejects(
+    setPassword(db, { username: "anna", password: "battery horse correct" }),
+  );
+  assert.throws(() => deactivateEmployee(db, "anna"));
+
+  assert.deepEqual(db.select().from(employees).all(), before);
 });
 
 for (const username of ["abc", "a.b_c-9", "a".repeat(32)]) {
@@ -120,5 +181,14 @@ for (const [description, rejected] of [
       },
     );
     assert.deepEqual(db.select().from(employees).all(), []);
+
+    await createEmployee(db, { username: "anna", password });
+    await assert.rejects(
+      setPassword(db, { username: "anna", password: rejected }),
+      {
+        name: "EmployeeError",
+        message: "Password must have 12-128 characters",
+      },
+    );
   });
 }

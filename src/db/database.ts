@@ -8,6 +8,9 @@ const migrationsFolder = resolve(import.meta.dirname, "../../drizzle");
 
 export type AppDatabase = ReturnType<typeof openDatabase>;
 
+/** What a function needs to work both alone and inside a transaction. */
+export type DatabaseOrTransaction = Omit<AppDatabase, "$client">;
+
 /** Opens the SQLite database and applies pending migrations. */
 export function openDatabase(path: string) {
   mkdirSync(dirname(path), { recursive: true });

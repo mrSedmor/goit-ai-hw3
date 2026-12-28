@@ -5,8 +5,14 @@ import { test } from "node:test";
 import type { Express } from "express";
 import { pino } from "pino";
 import request from "supertest";
+import type { AppDatabase } from "../../db/database.ts";
 import { buildTestApp } from "../../test-app.ts";
-import { createEmployee } from "../employees/employees.ts";
+import { employees } from "../employees/employees.table.ts";
+import {
+  createEmployee,
+  deactivateEmployee,
+  setPassword,
+} from "../employees/employees.ts";
 import { sessions } from "../sessions/sessions.table.ts";
 
 const password = "correct horse battery";
@@ -15,6 +21,13 @@ const hour = 60 * minute;
 
 const unauthenticated = {
   error: { code: "unauthenticated", message: "Authentication is required" },
+};
+
+const invalidCredentials = {
+  error: {
+    code: "invalid_credentials",
+    message: "Username or password is incorrect",
+  },
 };
 
 /** The session cookie of a login response, as a client sends it back. */
@@ -115,6 +128,8 @@ test("a password of 128 emoji is not too long at login", async (t) => {
 test("every refused login gets the same response after the same hash computation", async (t) => {
   const { app, db } = buildTestApp(t);
   await createEmployee(db, { username: "kate", password });
+  await createEmployee(db, { username: "former", password });
+  deactivateEmployee(db, "former");
   let hashComputations = 0;
   const hook = createHook({
     init(_id, type) {
@@ -126,6 +141,7 @@ test("every refused login gets the same response after the same hash computation
   for (const credentials of [
     { username: "kate", password: "wrong horse battery" },
     { username: "kate", password: "short" },
+    { username: "former", password },
     { username: "unknown", password },
     { username: "not a username", password },
     // The Kelvin sign: its lower-case form is an ordinary "k".
@@ -135,12 +151,7 @@ test("every refused login gets the same response after the same hash computation
     const response = await request(app)
       .post("/auth/login")
       .send(credentials)
-      .expect(401, {
-        error: {
-          code: "invalid_credentials",
-          message: "Username or password is incorrect",
-        },
-      });
+      .expect(401, invalidCredentials);
     assert.equal(response.get("Set-Cookie"), undefined);
     assert.equal(hashComputations, 1, JSON.stringify(credentials));
   }
@@ -390,6 +401,104 @@ test("only a successful login deletes expired sessions", async (t) => {
     await request(app).get("/auth/me").set("Cookie", cookie).expect(200);
   }
 });
+
+test("a new password replaces the old one and ends all sessions of the employee", async (t) => {
+  const { app, db } = buildTestApp(t);
+  const anna = await createEmployee(db, { username: "anna", password });
+  await createEmployee(db, { username: "boris", password });
+  const phone = await logIn(app, "anna");
+  const computer = await logIn(app, "anna");
+  const boris = await logIn(app, "boris");
+  const newPassword = "battery horse correct";
+
+  const changed = await setPassword(db, {
+    username: "ANNA",
+    password: newPassword,
+  });
+
+  assert.deepEqual(changed, anna);
+  for (const cookie of [phone, computer]) {
+    await request(app)
+      .get("/auth/me")
+      .set("Cookie", cookie)
+      .expect(401, unauthenticated);
+  }
+  await request(app).get("/auth/me").set("Cookie", boris).expect(200);
+  await request(app)
+    .post("/auth/login")
+    .send({ username: "anna", password })
+    .expect(401, invalidCredentials);
+  await request(app)
+    .post("/auth/login")
+    .send({ username: "anna", password: newPassword })
+    .expect(200, anna);
+});
+
+test("deactivation ends all sessions of the employee and refuses login", async (t) => {
+  const { app, db } = buildTestApp(t);
+  const anna = await createEmployee(db, { username: "anna", password });
+  await createEmployee(db, { username: "boris", password });
+  const phone = await logIn(app, "anna");
+  const computer = await logIn(app, "anna");
+  const boris = await logIn(app, "boris");
+
+  assert.deepEqual(deactivateEmployee(db, "ANNA"), anna);
+
+  for (const cookie of [phone, computer]) {
+    await request(app)
+      .get("/auth/me")
+      .set("Cookie", cookie)
+      .expect(401, unauthenticated);
+  }
+  await request(app).get("/auth/me").set("Cookie", boris).expect(200);
+  await request(app)
+    .post("/auth/login")
+    .send({ username: "anna", password })
+    .expect(401, invalidCredentials);
+});
+
+test("a new password does not reactivate a deactivated employee", async (t) => {
+  const { app, db } = buildTestApp(t);
+  await createEmployee(db, { username: "anna", password });
+  deactivateEmployee(db, "anna");
+  const newPassword = "battery horse correct";
+
+  await setPassword(db, { username: "anna", password: newPassword });
+
+  await request(app)
+    .post("/auth/login")
+    .send({ username: "anna", password: newPassword })
+    .expect(401, invalidCredentials);
+});
+
+for (const [description, change] of [
+  ["deactivation", (db: AppDatabase) => deactivateEmployee(db, "anna")],
+  [
+    "a new password",
+    // Changes the row directly, because `setPassword` cannot finish while the
+    // login computes its hash.
+    (db: AppDatabase) =>
+      db.update(employees).set({ passwordHash: "another hash" }).run(),
+  ],
+] as const) {
+  test(`${description} during a login refuses that login`, async (t) => {
+    const { app, db } = buildTestApp(t);
+    await createEmployee(db, { username: "anna", password });
+    const hook = createHook({
+      init(_id, type) {
+        if (type === "SCRYPTREQUEST") change(db);
+      },
+    }).enable();
+    t.after(() => hook.disable());
+
+    await request(app)
+      .post("/auth/login")
+      .send({ username: "anna", password })
+      .expect(401, invalidCredentials);
+
+    assert.equal(db.select().from(sessions).all().length, 0);
+  });
+}
 
 test("the database holds only the SHA-256 hash of the token", async (t) => {
   const { app, db } = buildTestApp(t);

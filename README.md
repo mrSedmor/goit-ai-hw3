@@ -36,6 +36,26 @@ npm run employee:create -- anna < password.txt
 
 The password is not accepted as an argument, because arguments stay in the shell history.
 
+## Change access of an employee
+
+Set a new password, for example when an employee forgot the old one:
+
+```sh
+npm run employee:set-password -- anna
+```
+
+The command reads the password in the same way as `employee:create`, with the same rules.
+
+Deactivate an employee who left the shop:
+
+```sh
+npm run employee:deactivate -- anna
+```
+
+A deactivated employee cannot log in. Their record is kept and their username stays taken. A new password does not reactivate them.
+
+Both commands end all sessions of the employee at once, also while the server is running.
+
 ## Authentication
 
 Every endpoint requires a session, except `GET /health` and `POST /auth/login`. A session ends after 60 minutes without activity or 12 hours after login, whichever comes first. Activity is recorded at most once in 5 minutes, so a session can end after 55 minutes without requests.
@@ -73,16 +93,18 @@ The defaults work without any setup. To change them, copy `.env.example` to `.en
 
 ## Commands
 
-| Command                                 | What it does                            |
-| --------------------------------------- | --------------------------------------- |
-| `npm start`                             | Start the server                        |
-| `npm run dev`                           | Start the server and restart on changes |
-| `npm run employee:create -- <username>` | Create an employee                      |
-| `npm test`                              | Run the tests                           |
-| `npm run typecheck`                     | Check types                             |
-| `npm run lint`                          | Check code style                        |
-| `npm run format`                        | Fix code style                          |
-| `npm run db:generate`                   | Generate a migration from the tables    |
+| Command                                       | What it does                            |
+| --------------------------------------------- | --------------------------------------- |
+| `npm start`                                   | Start the server                        |
+| `npm run dev`                                 | Start the server and restart on changes |
+| `npm run employee:create -- <username>`       | Create an employee                      |
+| `npm run employee:set-password -- <username>` | Set a new password                      |
+| `npm run employee:deactivate -- <username>`   | Deactivate an employee                  |
+| `npm test`                                    | Run the tests                           |
+| `npm run typecheck`                           | Check types                             |
+| `npm run lint`                                | Check code style                        |
+| `npm run format`                              | Fix code style                          |
+| `npm run db:generate`                         | Generate a migration from the tables    |
 
 Node runs the TypeScript files directly, without a build step and without type checks.
 

@@ -10,6 +10,8 @@
     "start": "node --env-file-if-exists=.env src/server.ts",
     "dev": "node --watch --env-file-if-exists=.env src/server.ts",
     "employee:create": "node --env-file-if-exists=.env src/features/employees/create-employee.command.ts",
+    "employee:set-password": "node --env-file-if-exists=.env src/features/employees/set-password.command.ts",
+    "employee:deactivate": "node --env-file-if-exists=.env src/features/employees/deactivate-employee.command.ts",
     "test": "node --test \"src/**/*.test.ts\"",
     "typecheck": "tsc",
     "lint": "biome check",

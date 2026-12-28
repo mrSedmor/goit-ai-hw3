@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 import { and, eq, lte, not, type SQL, sql } from "drizzle-orm";
-import type { AppDatabase } from "../../db/database.ts";
+import type { AppDatabase, DatabaseOrTransaction } from "../../db/database.ts";
 import { employees } from "../employees/employees.table.ts";
 import type { Employee } from "../employees/employees.ts";
 import { sessions } from "./sessions.table.ts";
@@ -16,7 +16,7 @@ const activityRecordIntervalMs = 5 * 60 * 1000;
 
 /** Starts a session and returns its token. Only the client keeps the token. */
 export function createSession(
-  db: AppDatabase,
+  db: DatabaseOrTransaction,
   employeeId: number,
   now: Date,
 ): string {
@@ -62,13 +62,24 @@ export function resolveSession(
 }
 
 /** Ends the session with this token, if there is one. */
-export function deleteSession(db: AppDatabase, token: string): void {
+export function deleteSession(db: DatabaseOrTransaction, token: string): void {
   db.delete(sessions)
     .where(eq(sessions.tokenHash, hashToken(token)))
     .run();
 }
 
-export function deleteExpiredSessions(db: AppDatabase, now: Date): void {
+/** Ends all sessions of the employee. */
+export function deleteEmployeeSessions(
+  db: DatabaseOrTransaction,
+  employeeId: number,
+): void {
+  db.delete(sessions).where(eq(sessions.employeeId, employeeId)).run();
+}
+
+export function deleteExpiredSessions(
+  db: DatabaseOrTransaction,
+  now: Date,
+): void {
   db.delete(sessions).where(isExpired(now)).run();
 }
 
