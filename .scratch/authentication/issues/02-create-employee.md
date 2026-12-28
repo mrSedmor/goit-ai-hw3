@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [ ] The command creates an employee, reports it, and exits with 0; it also works on a new database and while the server is running
 - [ ] Username rules apply: 3–32 characters from `a-z`, `0-9`, `.`, `_`, `-`; upper-case letters are stored in lower case
