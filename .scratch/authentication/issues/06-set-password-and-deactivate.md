@@ -4,7 +4,7 @@
 
 **Blocked by:** 03 (Log in and see the current employee)
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [ ] After `employee:set-password` the new password works, the old one does not, and all earlier sessions of the employee give 401
 - [ ] The password is entered in the same way and follows the same rules as in `employee:create`
