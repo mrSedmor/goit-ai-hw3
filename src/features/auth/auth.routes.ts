@@ -1,12 +1,13 @@
 import type { RequestHandler } from "express";
 import { z } from "zod";
+import type { Clock } from "../../clock.ts";
 import type { AppDatabase } from "../../db/database.ts";
 import { ApiError } from "../../errors.ts";
 import {
   isPasswordTooLong,
   verifyCredentials,
 } from "../employees/employees.ts";
-import { createSession } from "../sessions/sessions.ts";
+import { createSession, deleteExpiredSessions } from "../sessions/sessions.ts";
 import { currentEmployee } from "./auth.guard.ts";
 import { setSessionCookie } from "./session-cookie.ts";
 
@@ -18,9 +19,11 @@ const credentialsSchema = z.object({
 /** Expects a parsed JSON body. */
 export function login({
   db,
+  clock,
   cookieSecure,
 }: {
   db: AppDatabase;
+  clock: Clock;
   cookieSecure: boolean;
 }): RequestHandler {
   return async (req, res) => {
@@ -38,7 +41,9 @@ export function login({
         "Username or password is incorrect",
       );
     }
-    const token = createSession(db, employee.id);
+    const now = clock();
+    const token = createSession(db, employee.id, now);
+    deleteExpiredSessions(db, now);
     setSessionCookie(res, token, { secure: cookieSecure });
     res.json(employee);
   };

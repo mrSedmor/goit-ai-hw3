@@ -17,12 +17,12 @@ test("an unknown path responds with 401 without a session", async (t) => {
 });
 
 test("an unknown path responds with 404 with a valid session", async (t) => {
-  const { app, db } = buildTestApp(t);
+  const { app, db, clock } = buildTestApp(t);
   const { id } = await createEmployee(db, {
     username: "anna",
     password: "correct horse battery",
   });
-  const cookie = `session=${createSession(db, id)}`;
+  const cookie = `session=${createSession(db, id, clock())}`;
 
   await request(app)
     .get("/unknown")

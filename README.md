@@ -38,7 +38,7 @@ The password is not accepted as an argument, because arguments stay in the shell
 
 ## Authentication
 
-Every endpoint requires a session, except `GET /health` and `POST /auth/login`.
+Every endpoint requires a session, except `GET /health` and `POST /auth/login`. A session ends after 60 minutes without activity or 12 hours after login, whichever comes first. Activity is recorded at most once in 5 minutes, so a session can end after 55 minutes without requests.
 
 | Request            | Body                     | Success                                       |
 | ------------------ | ------------------------ | --------------------------------------------- |

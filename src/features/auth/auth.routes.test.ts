@@ -10,6 +10,8 @@ import { createEmployee } from "../employees/employees.ts";
 import { sessions } from "../sessions/sessions.table.ts";
 
 const password = "correct horse battery";
+const minute = 60 * 1000;
+const hour = 60 * minute;
 
 /** The session cookie of a login response, as a client sends it back. */
 function sessionCookie(response: request.Response): string {
@@ -197,6 +199,82 @@ test("an employee can have several sessions at once", async (t) => {
 
   assert.notEqual(phone, computer);
   for (const cookie of [phone, computer]) {
+    await request(app).get("/auth/me").set("Cookie", cookie).expect(200);
+  }
+});
+
+test("a session ends 60 minutes after the last recorded activity", async (t) => {
+  const { app, db, advanceTime } = buildTestApp(t);
+  await createEmployee(db, { username: "anna", password });
+  const cookie = await logIn(app, "anna");
+
+  // This request is recorded, so the 60 minutes start again.
+  advanceTime(60 * minute - 1);
+  await request(app).get("/auth/me").set("Cookie", cookie).expect(200);
+  advanceTime(60 * minute - 1);
+  await request(app).get("/auth/me").set("Cookie", cookie).expect(200);
+
+  advanceTime(60 * minute);
+  // The row still exists: only a login or a server start deletes it.
+  assert.equal(db.select().from(sessions).all().length, 1);
+  await request(app)
+    .get("/auth/me")
+    .set("Cookie", cookie)
+    .expect(401, {
+      error: { code: "unauthenticated", message: "Authentication is required" },
+    });
+});
+
+test("activity prolongs a session only 5 minutes after the last record", async (t) => {
+  const { app, db, advanceTime } = buildTestApp(t);
+  await createEmployee(db, { username: "anna", password });
+  const early = await logIn(app, "anna");
+  const late = await logIn(app, "anna");
+
+  advanceTime(5 * minute - 1);
+  await request(app).get("/auth/me").set("Cookie", early).expect(200);
+  advanceTime(1);
+  // Any request with a valid session is activity, even to an unknown path.
+  await request(app).get("/unknown").set("Cookie", late).expect(404);
+
+  advanceTime(55 * minute);
+  await request(app).get("/auth/me").set("Cookie", early).expect(401);
+  await request(app).get("/auth/me").set("Cookie", late).expect(200);
+});
+
+test("a session with constant activity ends 12 hours after login", async (t) => {
+  const { app, db, advanceTime } = buildTestApp(t);
+  await createEmployee(db, { username: "anna", password });
+  const cookie = await logIn(app, "anna");
+
+  for (let elapsed = 0; elapsed < 11.5 * hour; elapsed += 30 * minute) {
+    advanceTime(30 * minute);
+    await request(app).get("/auth/me").set("Cookie", cookie).expect(200);
+  }
+  advanceTime(30 * minute - 1);
+  await request(app).get("/auth/me").set("Cookie", cookie).expect(200);
+
+  advanceTime(1);
+  await request(app).get("/auth/me").set("Cookie", cookie).expect(401);
+});
+
+test("only a successful login deletes expired sessions", async (t) => {
+  const { app, db, advanceTime } = buildTestApp(t);
+  await createEmployee(db, { username: "anna", password });
+  await logIn(app, "anna");
+  advanceTime(minute);
+  const valid = await logIn(app, "anna");
+  advanceTime(59 * minute);
+
+  await request(app)
+    .post("/auth/login")
+    .send({ username: "anna", password: "wrong horse battery" })
+    .expect(401);
+  assert.equal(db.select().from(sessions).all().length, 2);
+
+  const created = await logIn(app, "anna");
+  assert.equal(db.select().from(sessions).all().length, 2);
+  for (const cookie of [valid, created]) {
     await request(app).get("/auth/me").set("Cookie", cookie).expect(200);
   }
 });

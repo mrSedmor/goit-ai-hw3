@@ -1,20 +1,30 @@
 import type { TestContext } from "node:test";
 import { type Logger, pino } from "pino";
 import { buildApp } from "./app.ts";
+import type { Clock } from "./clock.ts";
 import { openDatabase } from "./db/database.ts";
 
-/** Builds the application for a test, with a new in-memory database. */
+/**
+ * Builds the application for a test, with a new in-memory database and a clock
+ * that moves only when the test advances it.
+ */
 export function buildTestApp(
   t: TestContext,
   options: { logger?: Logger; cookieSecure?: boolean } = {},
 ) {
   const db = openDatabase(":memory:");
   t.after(() => db.$client.close());
+  let time = Date.parse("2026-01-01T08:00:00Z");
+  const clock: Clock = () => new Date(time);
+  const advanceTime = (ms: number) => {
+    time += ms;
+  };
   const app = buildApp({
     logger: pino({ level: "silent" }),
     cookieSecure: true,
     ...options,
     db,
+    clock,
   });
-  return { app, db };
+  return { app, db, clock, advanceTime };
 }
