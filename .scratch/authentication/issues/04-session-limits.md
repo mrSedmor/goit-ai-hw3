@@ -4,7 +4,7 @@
 
 **Blocked by:** 03 (Log in and see the current employee)
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [ ] Tests control time through a clock passed to the application, without real waiting
 - [ ] A session works just before 60 minutes since the last recorded activity and gives 401 `unauthenticated` at 60 minutes
