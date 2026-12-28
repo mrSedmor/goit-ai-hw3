@@ -7,9 +7,17 @@ import {
   isPasswordTooLong,
   verifyCredentials,
 } from "../employees/employees.ts";
-import { createSession, deleteExpiredSessions } from "../sessions/sessions.ts";
-import { currentEmployee } from "./auth.guard.ts";
-import { setSessionCookie } from "./session-cookie.ts";
+import {
+  createSession,
+  deleteExpiredSessions,
+  deleteSession,
+} from "../sessions/sessions.ts";
+import { currentEmployee, currentSessionToken } from "./auth.guard.ts";
+import {
+  clearSessionCookie,
+  readSessionCookie,
+  setSessionCookie,
+} from "./session-cookie.ts";
 
 const credentialsSchema = z.object({
   username: z.string(),
@@ -43,9 +51,26 @@ export function login({
     }
     const now = clock();
     const token = createSession(db, employee.id, now);
+    // The new session replaces the previous one in the same browser.
+    const previousToken = readSessionCookie(req);
+    if (previousToken) deleteSession(db, previousToken);
     deleteExpiredSessions(db, now);
     setSessionCookie(res, token, { secure: cookieSecure });
     res.json(employee);
+  };
+}
+
+export function logout({
+  db,
+  cookieSecure,
+}: {
+  db: AppDatabase;
+  cookieSecure: boolean;
+}): RequestHandler {
+  return (req, res) => {
+    deleteSession(db, currentSessionToken(req));
+    clearSessionCookie(res, { secure: cookieSecure });
+    res.status(204).end();
   };
 }
 

@@ -4,6 +4,12 @@ import { maxSessionAgeMs } from "../sessions/sessions.ts";
 
 const cookieName = "session";
 
+const cookieAttributes = {
+  httpOnly: true,
+  sameSite: "strict",
+  path: "/",
+} as const;
+
 export function readSessionCookie(req: Request): string | undefined {
   return parseCookie(req.headers.cookie ?? "")[cookieName];
 }
@@ -14,10 +20,15 @@ export function setSessionCookie(
   { secure }: { secure: boolean },
 ): void {
   res.cookie(cookieName, token, {
-    httpOnly: true,
-    sameSite: "strict",
-    path: "/",
+    ...cookieAttributes,
     maxAge: maxSessionAgeMs,
     secure,
   });
+}
+
+export function clearSessionCookie(
+  res: Response,
+  { secure }: { secure: boolean },
+): void {
+  res.clearCookie(cookieName, { ...cookieAttributes, secure });
 }

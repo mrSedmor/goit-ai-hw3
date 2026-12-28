@@ -61,6 +61,13 @@ export function resolveSession(
   return employee;
 }
 
+/** Ends the session with this token, if there is one. */
+export function deleteSession(db: AppDatabase, token: string): void {
+  db.delete(sessions)
+    .where(eq(sessions.tokenHash, hashToken(token)))
+    .run();
+}
+
 export function deleteExpiredSessions(db: AppDatabase, now: Date): void {
   db.delete(sessions).where(isExpired(now)).run();
 }

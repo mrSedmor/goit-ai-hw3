@@ -13,6 +13,10 @@ const password = "correct horse battery";
 const minute = 60 * 1000;
 const hour = 60 * minute;
 
+const unauthenticated = {
+  error: { code: "unauthenticated", message: "Authentication is required" },
+};
+
 /** The session cookie of a login response, as a client sends it back. */
 function sessionCookie(response: request.Response): string {
   const [cookie = ""] = response.get("Set-Cookie") ?? [];
@@ -21,9 +25,14 @@ function sessionCookie(response: request.Response): string {
   return pair;
 }
 
-async function logIn(app: Express, username: string): Promise<string> {
+async function logIn(
+  app: Express,
+  username: string,
+  previousCookie = "",
+): Promise<string> {
   const response = await request(app)
     .post("/auth/login")
+    .set("Cookie", previousCookie)
     .send({ username, password })
     .expect(200);
   return sessionCookie(response);
@@ -199,6 +208,109 @@ test("an employee can have several sessions at once", async (t) => {
 
   assert.notEqual(phone, computer);
   for (const cookie of [phone, computer]) {
+    await request(app).get("/auth/me").set("Cookie", cookie).expect(200);
+  }
+});
+
+for (const cookieSecure of [true, false]) {
+  test(`logout ends the session and clears the cookie with cookieSecure=${cookieSecure}`, async (t) => {
+    const { app, db } = buildTestApp(t, { cookieSecure });
+    await createEmployee(db, { username: "anna", password });
+    const cookie = await logIn(app, "anna");
+
+    const response = await request(app)
+      .post("/auth/logout")
+      .set("Cookie", cookie)
+      .expect(204);
+
+    assert.equal(db.select().from(sessions).all().length, 0);
+    const cookies = response.get("Set-Cookie") ?? [];
+    assert.equal(cookies.length, 1);
+    const [pair, ...attributes] = (cookies[0] ?? "").split("; ");
+    assert.equal(pair, "session=");
+    assert.deepEqual(
+      attributes.sort(),
+      [
+        "Expires=Thu, 01 Jan 1970 00:00:00 GMT",
+        "HttpOnly",
+        "Path=/",
+        "SameSite=Strict",
+        ...(cookieSecure ? ["Secure"] : []),
+      ].sort(),
+    );
+    await request(app)
+      .get("/auth/me")
+      .set("Cookie", cookie)
+      .expect(401, unauthenticated);
+    await request(app)
+      .post("/auth/logout")
+      .set("Cookie", cookie)
+      .expect(401, unauthenticated);
+  });
+}
+
+test("logout without a valid session responds with 401", async (t) => {
+  const { app, db, advanceTime } = buildTestApp(t);
+  await createEmployee(db, { username: "anna", password });
+  const expired = await logIn(app, "anna");
+  advanceTime(60 * minute);
+
+  for (const cookie of ["", "session=unknown", expired]) {
+    await request(app)
+      .post("/auth/logout")
+      .set("Cookie", cookie)
+      .expect(401, unauthenticated);
+  }
+});
+
+test("logout keeps the other sessions of the employee", async (t) => {
+  const { app, db } = buildTestApp(t);
+  await createEmployee(db, { username: "anna", password });
+  const phone = await logIn(app, "anna");
+  const computer = await logIn(app, "anna");
+
+  await request(app).post("/auth/logout").set("Cookie", phone).expect(204);
+
+  await request(app).get("/auth/me").set("Cookie", phone).expect(401);
+  await request(app).get("/auth/me").set("Cookie", computer).expect(200);
+});
+
+test("a login with the cookie of an existing session replaces that session", async (t) => {
+  const { app, db } = buildTestApp(t);
+  await createEmployee(db, { username: "anna", password });
+  await createEmployee(db, { username: "boris", password });
+  const otherDevice = await logIn(app, "anna");
+  const first = await logIn(app, "anna");
+
+  const second = await logIn(app, "anna", first);
+
+  assert.notEqual(second, first);
+  assert.equal(db.select().from(sessions).all().length, 2);
+  await request(app).get("/auth/me").set("Cookie", first).expect(401);
+  await request(app).get("/auth/me").set("Cookie", second).expect(200);
+  await request(app).get("/auth/me").set("Cookie", otherDevice).expect(200);
+
+  // The session is replaced also when another employee logs in.
+  const boris = await logIn(app, "boris", second);
+  await request(app).get("/auth/me").set("Cookie", second).expect(401);
+  await request(app).get("/auth/me").set("Cookie", boris).expect(200);
+});
+
+test("a failed login keeps the existing session", async (t) => {
+  const { app, db } = buildTestApp(t);
+  await createEmployee(db, { username: "anna", password });
+  const cookie = await logIn(app, "anna");
+
+  for (const [body, status] of [
+    [{ username: "anna", password: "wrong horse battery" }, 401],
+    [{ username: "anna" }, 400],
+  ] as const) {
+    const response = await request(app)
+      .post("/auth/login")
+      .set("Cookie", cookie)
+      .send(body)
+      .expect(status);
+    assert.equal(response.get("Set-Cookie"), undefined);
     await request(app).get("/auth/me").set("Cookie", cookie).expect(200);
   }
 });

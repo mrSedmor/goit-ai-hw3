@@ -1,6 +1,6 @@
 # inventory-api
 
-Inventory API for a small shop. For now, employees can log in. There are no inventory endpoints yet.
+Inventory API for a small shop. For now, employees can log in and log out. There are no inventory endpoints yet.
 
 ## Requirements
 
@@ -40,10 +40,13 @@ The password is not accepted as an argument, because arguments stay in the shell
 
 Every endpoint requires a session, except `GET /health` and `POST /auth/login`. A session ends after 60 minutes without activity or 12 hours after login, whichever comes first. Activity is recorded at most once in 5 minutes, so a session can end after 55 minutes without requests.
 
-| Request            | Body                     | Success                                       |
-| ------------------ | ------------------------ | --------------------------------------------- |
-| `POST /auth/login` | `{ username, password }` | 200 `{ id, username }` and a `session` cookie |
-| `GET /auth/me`     |                          | 200 `{ id, username }`                        |
+| Request             | Body                     | Success                                         |
+| ------------------- | ------------------------ | ----------------------------------------------- |
+| `POST /auth/login`  | `{ username, password }` | 200 `{ id, username }` and a `session` cookie   |
+| `POST /auth/logout` |                          | 204, the session ends and the cookie is cleared |
+| `GET /auth/me`      |                          | 200 `{ id, username }`                          |
+
+Logout ends only the current session. A successful login that sends the cookie of an existing session replaces that session.
 
 Errors have the format `{ "error": { "code": "...", "message": "..." } }`.
 
