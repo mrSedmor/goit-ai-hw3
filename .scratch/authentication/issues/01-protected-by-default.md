@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [ ] `GET /health` responds with 200 and `{ "status": "ok" }` without a session
 - [ ] Any other path, known or unknown, responds with 401 `unauthenticated`
