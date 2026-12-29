@@ -1,5 +1,6 @@
 import { and, eq, isNull, sql } from "drizzle-orm";
 import type { SQLiteUpdateSetSource } from "drizzle-orm/sqlite-core";
+import { countCharacters } from "../../count-characters.ts";
 import type { AppDatabase, DatabaseOrTransaction } from "../../db/database.ts";
 import { deleteEmployeeSessions } from "../sessions/sessions.ts";
 import { employees } from "./employees.table.ts";
@@ -161,9 +162,4 @@ function checkPassword(password: string): void {
 
 export function isPasswordTooLong(password: string): boolean {
   return countCharacters(password) > 128;
-}
-
-function countCharacters(text: string): number {
-  // Count code points, so that an emoji is not counted as two characters.
-  return Array.from(text).length;
 }

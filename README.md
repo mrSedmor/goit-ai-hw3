@@ -1,6 +1,6 @@
 # inventory-api
 
-Inventory API for a small shop. For now, employees can log in and log out. There are no inventory endpoints yet.
+Inventory API for a small shop. Employees can log in and keep the list of products. There are no receipts and issues yet, so every stock balance is 0.
 
 ## Requirements
 
@@ -79,6 +79,28 @@ COOKIE_SECURE=false
 ```
 
 Use it only for local work. Without `Secure`, the cookie can travel over an unencrypted connection.
+
+## Products
+
+| Request                | Body                  | Success                   |
+| ---------------------- | --------------------- | ------------------------- |
+| `POST /products`       | `{ sku, name, unit }` | 201, the product          |
+| `GET /products`        |                       | 200 `{ products: [...] }` |
+| `PATCH /products/{id}` | `{ sku?, name? }`     | 200, the product          |
+
+A product is `{ id, sku, name, unit, balance }`, where `balance` is the stock balance. The list has all products, ordered by name in Ukrainian alphabetical order, then by SKU.
+
+- SKU: 1-32 characters from `A-Z`, `a-z`, `0-9`, `.`, `_`, `-` and `/`. Lower-case letters are stored in upper case. Every product has its own SKU.
+- Name: 1-200 characters. Spaces at the start and the end are removed. Several products can have the same name.
+- Unit: `pcs`, `kg`, `l` or `m`. It cannot be changed.
+- A change needs a SKU, a name or both. A change with `unit` is refused.
+
+| Status and code       | When                                   |
+| --------------------- | -------------------------------------- |
+| 400 `invalid_request` | The body is malformed or breaks a rule |
+| 401 `unauthenticated` | There is no valid session              |
+| 404 `not_found`       | No product has this ID                 |
+| 409 `sku_taken`       | Another product has this SKU           |
 
 ## Configuration
 

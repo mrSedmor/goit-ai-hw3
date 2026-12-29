@@ -7,6 +7,11 @@ import { ApiError, errorHandler } from "./errors.ts";
 import { authGuard } from "./features/auth/auth.guard.ts";
 import { getMe, login, logout } from "./features/auth/auth.routes.ts";
 import { getHealth } from "./features/health/health.routes.ts";
+import {
+  getProducts,
+  patchProduct,
+  postProduct,
+} from "./features/products/products.routes.ts";
 
 /** Builds the application without listening on a port. */
 export function buildApp({
@@ -41,6 +46,9 @@ export function buildApp({
   app.use(authGuard({ db, clock }));
   app.post("/auth/logout", logout({ db, cookieSecure }));
   app.get("/auth/me", getMe);
+  app.get("/products", getProducts({ db }));
+  app.post("/products", express.json(), postProduct({ db }));
+  app.patch("/products/:id", express.json(), patchProduct({ db }));
 
   app.use(() => {
     throw new ApiError("not_found", "The path does not exist");

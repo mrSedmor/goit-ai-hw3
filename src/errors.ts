@@ -5,6 +5,7 @@ const statusByCode = {
   invalid_credentials: 401,
   unauthenticated: 401,
   not_found: 404,
+  sku_taken: 409,
 };
 
 type ApiErrorCode = keyof typeof statusByCode;
@@ -21,9 +22,7 @@ export class ApiError extends Error {
 
 /** Turns every error into the common format. Register it last. */
 export const errorHandler: ErrorRequestHandler = (cause, _req, res, next) => {
-  const error = isBodyError(cause)
-    ? new ApiError("invalid_request", "The request body cannot be read")
-    : cause;
+  const error = toExpectedError(cause);
 
   if (error instanceof ApiError && !res.headersSent) {
     const { code, message } = error;
@@ -42,6 +41,25 @@ export const errorHandler: ErrorRequestHandler = (cause, _req, res, next) => {
     error: { code: "internal_error", message: "Internal server error" },
   });
 };
+
+/** Translates the errors that Express reports for a wrong request. */
+function toExpectedError(cause: Error): Error {
+  if (isBodyError(cause)) {
+    return new ApiError("invalid_request", "The request body cannot be read");
+  }
+  if (isPathError(cause)) {
+    return new ApiError("not_found", "The path does not exist");
+  }
+  return cause;
+}
+
+/**
+ * Recognizes a path parameter that Express cannot decode, for example "%zz".
+ * Express adds the status, so a `URIError` from other code is not hidden.
+ */
+function isPathError(error: unknown): boolean {
+  return error instanceof URIError && "status" in error && error.status === 400;
+}
 
 /**
  * Recognizes a body that `express.json()` refused, for example malformed JSON.
