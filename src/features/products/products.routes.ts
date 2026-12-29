@@ -3,6 +3,7 @@ import { z } from "zod";
 import { countCharacters } from "../../count-characters.ts";
 import type { AppDatabase } from "../../db/database.ts";
 import { ApiError } from "../../errors.ts";
+import { parseId } from "../../parse-id.ts";
 import { units } from "./products.table.ts";
 import {
   changeProduct,
@@ -73,10 +74,7 @@ export function getProducts({ db }: { db: AppDatabase }): RequestHandler {
 
 /** Reads a product ID from the path. A malformed ID is a missing product. */
 function parseProductId(text: unknown): number {
-  const id = Number(text);
-  // The comparison refuses other ways to write a number, for example "01".
-  if (!Number.isSafeInteger(id) || id < 1 || String(id) !== text) {
-    throw productNotFound();
-  }
+  const id = parseId(text);
+  if (id === undefined) throw productNotFound();
   return id;
 }

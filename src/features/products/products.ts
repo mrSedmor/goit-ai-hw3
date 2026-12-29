@@ -1,7 +1,9 @@
-import { and, eq, ne } from "drizzle-orm";
-import type { AppDatabase } from "../../db/database.ts";
+import { and, eq, getTableColumns, ne, sql } from "drizzle-orm";
+import type { AppDatabase, DatabaseOrTransaction } from "../../db/database.ts";
 import { ApiError } from "../../errors.ts";
+import { movements } from "../documents/documents.table.ts";
 import { products } from "./products.table.ts";
+import { fromThousandths } from "./quantity.ts";
 
 const nameCollator = new Intl.Collator("uk");
 
@@ -22,7 +24,8 @@ export function createProduct(
     .get();
   // The types do not show it, but a conflict returns no row.
   if (!product) throw skuTaken();
-  return withBalance(product);
+  // A new product has no movements.
+  return { ...product, balance: 0 };
 }
 
 /**
@@ -51,14 +54,13 @@ export function changeProduct(
           .get();
         if (other) throw skuTaken();
       }
-      return withBalance(
-        tx
-          .update(products)
-          .set({ sku, name: change.name })
-          .where(eq(products.id, id))
-          .returning()
-          .get(),
-      );
+      tx.update(products)
+        .set({ sku, name: change.name })
+        .where(eq(products.id, id))
+        .run();
+      const product = selectProducts(tx).where(eq(products.id, id)).get();
+      if (!product) throw productNotFound();
+      return withBalance(product);
     },
     { behavior: "immediate" },
   );
@@ -67,9 +69,7 @@ export function changeProduct(
 /** Returns all products, ordered by name and then by SKU. */
 export function listProducts(db: AppDatabase): Product[] {
   // SQLite does not order Cyrillic text correctly.
-  return db
-    .select()
-    .from(products)
+  return selectProducts(db)
     .all()
     .sort(
       (a, b) =>
@@ -78,9 +78,24 @@ export function listProducts(db: AppDatabase): Product[] {
     .map(withBalance);
 }
 
-function withBalance(product: ProductRow): Product {
-  // There are no documents yet, so nothing can change a stock balance.
-  return { ...product, balance: 0 };
+/** Selects products with their stock balance, the sum of their movements. */
+function selectProducts(db: DatabaseOrTransaction) {
+  return db
+    .select({
+      ...getTableColumns(products),
+      balanceThousandths: sql<number>`coalesce(sum(${movements.quantityThousandths}), 0)`,
+    })
+    .from(products)
+    .leftJoin(movements, eq(movements.productId, products.id))
+    .groupBy(products.id)
+    .$dynamic();
+}
+
+function withBalance({
+  balanceThousandths,
+  ...product
+}: ProductRow & { balanceThousandths: number }): Product {
+  return { ...product, balance: fromThousandths(balanceThousandths) };
 }
 
 function skuTaken(): ApiError {

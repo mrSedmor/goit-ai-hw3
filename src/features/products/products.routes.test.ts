@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
 import { type TestContext, test } from "node:test";
 import request from "supertest";
-import { buildTestApp } from "../../test-app.ts";
-import { createEmployee } from "../employees/employees.ts";
+import { buildTestApp, logInNewEmployee } from "../../test-app.ts";
 
 const skuTaken = {
   error: { code: "sku_taken", message: "Another product has this SKU" },
@@ -10,16 +9,7 @@ const skuTaken = {
 
 /** Builds the application and an agent with the session of an employee. */
 async function buildLoggedIn(t: TestContext) {
-  const { app, db } = buildTestApp(t);
-  const credentials = { username: "anna", password: "correct horse battery" };
-  await createEmployee(db, credentials);
-  const response = await request(app)
-    .post("/auth/login")
-    .send(credentials)
-    .expect(200);
-  const [cookie = ""] = response.get("Set-Cookie") ?? [];
-  const [pair = ""] = cookie.split(";");
-  return request.agent(app).set("Cookie", pair);
+  return logInNewEmployee(buildTestApp(t), "anna");
 }
 
 test("an employee creates a product with a stock balance of 0", async (t) => {

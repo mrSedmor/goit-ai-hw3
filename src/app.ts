@@ -6,6 +6,10 @@ import type { AppDatabase } from "./db/database.ts";
 import { ApiError, errorHandler } from "./errors.ts";
 import { authGuard } from "./features/auth/auth.guard.ts";
 import { getMe, login, logout } from "./features/auth/auth.routes.ts";
+import {
+  getReceiptById,
+  postReceipt,
+} from "./features/documents/documents.routes.ts";
 import { getHealth } from "./features/health/health.routes.ts";
 import {
   getProducts,
@@ -49,6 +53,8 @@ export function buildApp({
   app.get("/products", getProducts({ db }));
   app.post("/products", express.json(), postProduct({ db }));
   app.patch("/products/:id", express.json(), patchProduct({ db }));
+  app.post("/receipts", express.json(), postReceipt({ db, clock }));
+  app.get("/receipts/:id", getReceiptById({ db }));
 
   app.use(() => {
     throw new ApiError("not_found", "The path does not exist");

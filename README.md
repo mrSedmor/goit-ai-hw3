@@ -1,6 +1,6 @@
 # inventory-api
 
-Inventory API for a small shop. Employees can log in and keep the list of products. There are no receipts and issues yet, so every stock balance is 0.
+Inventory API for a small shop. Employees can log in, keep the list of products and record receipts. There are no issues yet, so stock balances can only grow.
 
 ## Requirements
 
@@ -88,7 +88,7 @@ Use it only for local work. Without `Secure`, the cookie can travel over an unen
 | `GET /products`        |                       | 200 `{ products: [...] }` |
 | `PATCH /products/{id}` | `{ sku?, name? }`     | 200, the product          |
 
-A product is `{ id, sku, name, unit, balance }`, where `balance` is the stock balance. The list has all products, ordered by name in Ukrainian alphabetical order, then by SKU.
+A product is `{ id, sku, name, unit, balance }`, where `balance` is the stock balance: the sum of all recorded quantities of the product. The list has all products, ordered by name in Ukrainian alphabetical order, then by SKU.
 
 - SKU: 1-32 characters from `A-Z`, `a-z`, `0-9`, `.`, `_`, `-` and `/`. Lower-case letters are stored in upper case. Every product has its own SKU.
 - Name: 1-200 characters. Spaces at the start and the end are removed. Several products can have the same name.
@@ -101,6 +101,40 @@ A product is `{ id, sku, name, unit, balance }`, where `balance` is the stock ba
 | 401 `unauthenticated` | There is no valid session              |
 | 404 `not_found`       | No product has this ID                 |
 | 409 `sku_taken`       | Another product has this SKU           |
+
+## Receipts
+
+A receipt records goods that come into the stock for any reason, for example a delivery, opening stock or a surplus found during a stock count. It raises the stock balance of each of its products.
+
+| Request              | Body                                   | Success          |
+| -------------------- | -------------------------------------- | ---------------- |
+| `POST /receipts`     | `{ documentNumber?, comment?, lines }` | 201, the receipt |
+| `GET /receipts/{id}` |                                        | 200, the receipt |
+
+A line in the request is `{ productId, quantity }`. A receipt is `{ id, documentNumber, comment, createdAt, employee: { id, username }, lines }`, and each of its lines is `{ productId, sku, name, unit, quantity }`.
+
+- Lines: 1-100, each product at most once. Their order in responses is not guaranteed. They show the current SKU and name of the product.
+- Quantity: a JSON number in the unit of the product, greater than 0 and at most 1,000,000. It is a whole number for `pcs` and has at most three decimal places for other units. More decimal places are refused, not rounded.
+- Document number: the number on the paper, at most 64 characters. Several receipts can have the same number.
+- Comment: at most 500 characters.
+- Spaces at the start and the end of the document number and the comment are removed. Both are optional, and `null` in responses when missing or empty.
+- The server sets the author (`employee`) and the time (`createdAt`, in UTC). The request cannot set them.
+
+A receipt is recorded as a whole or not at all.
+
+| Status and code       | When                                                                     |
+| --------------------- | ------------------------------------------------------------------------ |
+| 400 `invalid_request` | The body is malformed or breaks a rule, or a product does not exist      |
+| 401 `unauthenticated` | There is no valid session                                                |
+| 404 `not_found`       | No receipt has this ID                                                   |
+
+### Corrections
+
+A recorded document cannot be changed or deleted. Correct a mistake with a new opposite document: an issue takes back a wrong receipt, and a receipt takes back a wrong issue. Name the wrong document in the comment. Issues are not available yet, so for now only a quantity that is too small can be corrected, with one more receipt.
+
+### After a lost connection
+
+The API does not recognize repeated requests, so a receipt that is sent twice is recorded twice. If the connection is lost before the response arrives, check the stock balance of the products in `GET /products` first. Send the receipt again only if the balances have not changed.
 
 ## Configuration
 
