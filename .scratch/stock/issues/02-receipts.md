@@ -4,7 +4,7 @@
 
 **Blocked by:** 01-products
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [ ] `POST /receipts` records the receipt as a whole and responds with 201 and the document in the format of the spec.
 - [ ] `GET /receipts/{id}` returns the same document. An unknown or malformed ID gives 404 `not_found`.
