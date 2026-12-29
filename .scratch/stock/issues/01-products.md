@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [ ] `POST /products` creates a product from a SKU, a name and a unit of measure, and responds with 201 and the product, including `balance: 0`.
 - [ ] The input rules of the spec for SKU, name and unit apply at their limits. A broken rule gives 400 `invalid_request`.
